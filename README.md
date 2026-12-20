@@ -45,6 +45,9 @@ A compact, support-free 3D-printable rice paddle (*shamoji*) holder designed to 
 
 ## Documentation & Files
 
+- [models/zojirushi_paddle_holder.stl](models/zojirushi_paddle_holder.stl) — Ready-to-slice watertight binary STL (Rev E, `32.0 × 24.7 × 60.0 mm`, ~22 g PETG).
+- [models/zojirushi_clip_fit_test.stl](models/zojirushi_clip_fit_test.stl) — Quick clip fit-test STL (`32.0 mm` tall, ~13 g) to verify bracket slide fit before printing the full holder.
+- [scripts/generate_stl.py](scripts/generate_stl.py) — Parametric Python script to customize dimensions and regenerate watertight STLs.
 - [DESIGN.md](DESIGN.md) — Full mechanical specification, photo measurement verification, tolerance analysis, and DFM details.
 - [docs/images/orthographic_views.png](docs/images/orthographic_views.png) — 2D multi-view orthographic blueprint (Front, Top, Right Side).
 - [docs/images/clip_interface_cross_section.png](docs/images/clip_interface_cross_section.png) — 2D top-down cross-section of the bracket-to-tab clearances.
