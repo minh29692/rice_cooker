@@ -48,7 +48,8 @@ All views follow third-angle orthographic projection in millimeters.
 | **Tab Length** | `22.0 mm` | Full engagement through standard Zojirushi bracket height; flush with cup bottom so only `22.0 mm` drops below the bracket top. |
 | **Tab Lead-In Chamfer** | `1.0 mm × 45°` | Guides the tab smoothly into the slot from above while keeping a flat base on the build plate. |
 | **Neck Standoff Gap** | `4.3 mm` | Places cup back wall at `2.4 + 4.3 = 6.7 mm` from cooker body, clearing the `~6.0 mm` outer bracket face by ~0.7 mm. |
-| **Neck Thickness (Vertical)** | `4.0 mm` | Sits `22.0 mm` above the cup bottom, resting on top of the bracket; reinforced with a `4.3 mm × 45°` upper gusset into the cup back wall. |
+| **Neck Thickness (Vertical)** | `4.8 mm` nominal (`Z = 22.0–26.8 mm`) | Sits `22.0 mm` above the cup bottom, resting on top of the bracket; bumped `+0.8 mm` from `4.0 mm` so rounding all upper corners leaves every neck/gusset cross-section stronger than a sharp `4.0 mm` neck. |
+| **Rounded Upper Gusset** | `45°` ramp with `R2.0` back-top, `R2.0` knee, `R3.0` cup blend (`Z_top = 31.9 mm`), & `R1.6` lateral shoulders | Eliminates all sharp 90°/135° outer edges and cup-wall stress risers while keeping `+5–37%` higher bending modulus (`Sx`) and `+1–16%` higher lateral modulus (`Sz`) than a sharp `4.0 mm` gusset, with zero overhangs (`nz >= 0`). |
 
 ### Paddle Holder Cup (Slim Fit for `20 × 5 mm` Paddle Handle)
 
@@ -75,7 +76,7 @@ Because the mounting tab and cup bottom are coplanar (`Z = 0.0 mm`), the holder 
 1. **Zero Supports Required**:
    - Both the **flat outer cup base** and the bottom of the mounting tab sit coplanar on the build plate at `Z = 0.0 mm`; the slanted internal drain basin (`Z = 4.5 mm` at the walls sloping down to `Z = 2.0 mm` at the drain) prints cleanly as solid upward-facing layers with zero overhangs.
    - The mounting tab and full-height center rib rise vertically (`22.0 mm`) straight into the underside of the neck, leaving only a **`3.5–4.3 mm` horizontal bridge** (effortless for any FDM printer without supports).
-   - A `45°` upper gusset above the neck reinforces the load-bearing junction with zero overhang.
+   - A fully rounded `45°` upper gusset (`R2.0` back-top, `R2.0` knee, `R3.0` cup-wall blend, `R1.6` lateral shoulders) reinforces the load-bearing junction with zero overhangs (`nz >= 0` across all faces).
 2. **Countertop Clearance Built In**: Only `22.0 mm` extends below the top of the rice cooker bracket, leaving `~8 mm` of clearance above the countertop even when the bracket is just `30 mm` (3 cm) off the ground.
 3. **Brim Recommendation**: Enable a `4 mm` outer brim in your slicer to anchor the `10.4 × 1.4 mm` bottom footprint of the mounting tab solidly to the build plate.
 4. **Structural Strength Tip**: Printing PETG at +5 °C above normal nozzle temperature maximizes layer-to-layer bonding at the tab root (`Z = 22.0 mm`). For maximum impact resistance against accidental sideways bumps, you may alternatively print the holder **lying on its side** (on a `60 × 18 mm` side face) with light tree supports so continuous filament lines run along the tab and neck.
@@ -93,7 +94,7 @@ Because the mounting tab and cup bottom are coplanar (`Z = 0.0 mm`), the holder 
 
 ## 5. Fitment Test & Tolerance Tuning
 
-Before printing the full 60 mm holder, you can slice and print just the **bottom 30 mm** (or a 10-minute clip-only test piece) to verify the slide fit on your specific Zojirushi model:
+Before printing the full 60 mm holder, you can print the included `34 mm` clip fit-test STL (`models/zojirushi_clip_fit_test.stl`, ~10 minutes) to verify the slide fit on your specific Zojirushi model:
 
 - **Too tight to slide in?** Reduce `XY Size Compensation` (Horizontal Expansion) in your slicer by `-0.10 mm` to `-0.15 mm`, or lightly sand the sides of the 10.4 mm tab.
 - **Too loose / wobbles side-to-side?** Increase the center alignment rib height from `0.8 mm` to `1.1 mm`, or increase tab width from `10.4 mm` to `10.7 mm`.
