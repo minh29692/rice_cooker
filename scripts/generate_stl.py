@@ -17,7 +17,7 @@ Rev H upgrades over Rev G (tailored to measured 18.8 x 8.5 mm paddle handle):
 
 Outputs:
   - models/zojirushi_paddle_holder.stl   (Full Rev H holder: 27.0 x 23.2 x 60.0 mm)
-  - models/zojirushi_clip_fit_test.stl   (Tiny 5-min clip-only fit test: 12.1 x 9.7 x 34.0 mm, ~2.9 g)
+  - models/zojirushi_clip_fit_test.stl   (Ultra-tiny 2-min clip fit test: 12.1 x 9.7 x 15.0 mm, ~1.3 g)
 """
 
 import math
@@ -618,69 +618,153 @@ def _add_mounting_clip(mb, spine_yz, arch_xdz):
         mb.tri_pts((-hw0, p0_y, p0_z), (-hw2, p2_y, p2_z), (-hw1, p1_y, p1_z))
 
 
-def build_clip_fit_test(back_thickness=3.0, total_height=34.0):
+def build_clip_fit_test(tab_len=10.0, neck_h=3.0, back_thickness=3.0, pull_lip=2.0):
     """
-    Build a tiny, minimal clip-only bracket fit-test piece (no paddle cup).
-    Reuses the exact Rev H mounting tab, center rib, neck standoff (Y = 6.7 mm),
-    and rounded upper gusset, backed by a slim 3.0 mm x 12.1 mm vertical grip bar
-    coplanar at Z = 0.0 mm for 100% support-free upright printing (~2.9 g, ~5 min).
+    Build an ultra-tiny, 2-minute clip-only bracket fit-test piece (no cup, no tall gusset).
+    Preserves the exact top `tab_len` (10.0 mm) of the Rev H tapered mounting tab
+    (11.5 -> 11.7 -> 12.1 mm snug-lock collar), 2.35 mm base, 3.6 x 1.2 mm center rib,
+    and 6.7 mm bracket-front clearance plane, topped with a flat 3.0 mm bridge and a
+    2.0 mm pinch lip (12.1 x 9.7 x 15.0 mm total, ~1.3 g PETG, 100% support-free).
     """
     mb = MeshBuilder()
-    spine_yz, z_gusset_top = build_gusset_spine_yz()
-    arch_xdz = build_gusset_arch_xdz()
-    P = len(arch_xdz)
 
-    y0 = CUP_Y0                       # 6.70 mm (exact bracket-front clearance plane)
-    y1 = CUP_Y0 + back_thickness      # 9.70 mm
-    z_neck_bot = TAB_LEN              # 22.0 mm
-    z_arch_side = z_gusset_top - GUSSET_SIDE_R
-    assert total_height > z_gusset_top + 0.5
-    z_levels = [0.0, z_neck_bot, z_arch_side, z_gusset_top, total_height]
+    z_offset = TAB_LEN - tab_len                # 12.0 mm (samples top 10 mm of Rev H taper)
+    z_taper = TAB_TAPER_Z - z_offset            # 8.0 mm (top 2 mm snug-lock collar at 8..10 mm)
+    z_neck_bot = tab_len                        # 10.0 mm
+    z_neck_top = tab_len + neck_h               # 13.0 mm
+    z_top = z_neck_top + pull_lip               # 15.0 mm
+    assert z_taper > RIB_BOT_Z + 0.5
 
-    # 1. Backing grip bar: back face (Y = y0, normal -Y) with open portal for neck/gusset
-    for k in range(P - 1):
-        x0, dz0 = arch_xdz[k]
-        x1, dz1 = arch_xdz[k + 1]
-        # Below neck (Z = 0..22.0)
-        mb.quad_pts((x0, y0, 0.0), (x1, y0, 0.0), (x1, y0, z_neck_bot), (x0, y0, z_neck_bot))
-        # Spandrels above rounded arch up to z_gusset_top
-        za = z_gusset_top + dz0
-        zb = z_gusset_top + dz1
-        mb.quad_pts((x0, y0, za), (x1, y0, zb), (x1, y0, z_gusset_top), (x0, y0, z_gusset_top))
-        # Above gusset (Z = z_gusset_top..total_height)
-        mb.quad_pts((x0, y0, z_gusset_top), (x1, y0, z_gusset_top),
-                    (x1, y0, total_height), (x0, y0, total_height))
+    def hw_test(z):
+        return tab_half_width(z + z_offset)
 
-    # 2. Backing grip bar: front face (Y = y1, normal +Y) segmented at z_levels
-    for zi in range(len(z_levels) - 1):
-        za, zb = z_levels[zi], z_levels[zi + 1]
-        for k in range(P - 1):
-            x0, _ = arch_xdz[k]
-            x1, _ = arch_xdz[k + 1]
-            mb.quad_pts((x1, y1, za), (x0, y1, za), (x0, y1, zb), (x1, y1, zb))
+    def map_x_test(x_top, z):
+        hr = RIB_W / 2.0
+        if abs(x_top) <= hr + 1e-9:
+            return x_top
+        hx_top = TAB_W_TOP / 2.0
+        hx_z = hw_test(z)
+        sign = -1.0 if x_top < 0.0 else 1.0
+        frac = (abs(x_top) - hr) / (hx_top - hr)
+        return sign * (hr + frac * (hx_z - hr))
 
-    # 3. Backing grip bar: top (+Z) and bottom (-Z) caps
-    for k in range(P - 1):
-        x0, _ = arch_xdz[k]
-        x1, _ = arch_xdz[k + 1]
-        # Top cap (normal +Z)
-        mb.quad_pts((x0, y0, total_height), (x1, y0, total_height),
-                    (x1, y1, total_height), (x0, y1, total_height))
-        # Bottom cap (normal -Z)
-        mb.quad_pts((x1, y0, 0.0), (x0, y0, 0.0), (x0, y1, 0.0), (x1, y1, 0.0))
+    x_l = -TAB_W_TOP / 2.0   # -6.05
+    x_rl = -RIB_W / 2.0      # -1.80
+    x_rr = +RIB_W / 2.0      # +1.80
+    x_r = +TAB_W_TOP / 2.0   # +6.05
+    xs = [x_l, x_rl, x_rr, x_r]
 
-    # 4. Backing grip bar: left (-X) and right (+X) side walls
-    x_l = arch_xdz[0][0]
-    x_r = arch_xdz[-1][0]
-    for zi in range(len(z_levels) - 1):
-        za, zb = z_levels[zi], z_levels[zi + 1]
-        # Right wall (+X normal)
-        mb.quad_pts((x_r, y0, za), (x_r, y1, za), (x_r, y1, zb), (x_r, y0, zb))
-        # Left wall (-X normal)
-        mb.quad_pts((x_l, y1, za), (x_l, y0, za), (x_l, y0, zb), (x_l, y1, zb))
+    y_back = 0.0
+    y_chamf = TAB_T - TAB_CHAMFER  # 1.35
+    y_tab = TAB_T                  # 2.35
+    y_rib = TAB_T + RIB_H          # 3.55
+    y_cup = CUP_Y0                 # 6.70
+    y_front = CUP_Y0 + back_thickness  # 9.70
 
-    # 5. Attach exact identical mounting clip
-    _add_mounting_clip(mb, spine_yz, arch_xdz)
+    def sweep_test(x0_top, x1_top, chain):
+        for i in range(len(chain) - 1):
+            ya, za = chain[i]
+            yb, zb = chain[i + 1]
+            mb.quad_pts(
+                (map_x_test(x0_top, za), ya, za),
+                (map_x_test(x0_top, zb), yb, zb),
+                (map_x_test(x1_top, zb), yb, zb),
+                (map_x_test(x1_top, za), ya, za),
+            )
+
+    # 1. Swept skin across the 3 X-strips (left wing, center rib, right wing)
+    #    Top of flat neck (Y: 6.7->0 at Z=13) -> back wall -> bottom -> chamfer -> front -> neck underside
+    top_back_lower = [
+        (y_cup, z_neck_top),
+        (y_back, z_neck_top),
+        (y_back, z_neck_bot),
+        (y_back, z_taper),
+        (y_back, 0.0),
+        (y_chamf, 0.0),
+        (y_tab, TAB_CHAMFER),
+        (y_tab, RIB_LEAD_Z),
+    ]
+    wing_rest = [
+        (y_tab, RIB_LEAD_Z),
+        (y_tab, z_taper),
+        (y_tab, z_neck_bot),
+        (y_rib, z_neck_bot),
+        (y_cup, z_neck_bot),
+    ]
+    rib_rest = [
+        (y_tab, RIB_LEAD_Z),
+        (y_rib, RIB_BOT_Z),
+        (y_rib, z_taper),
+        (y_rib, z_neck_bot),
+        (y_cup, z_neck_bot),
+    ]
+
+    for k in range(3):
+        x0, x1 = xs[k], xs[k + 1]
+        sweep_test(x0, x1, top_back_lower)
+        sweep_test(x0, x1, rib_rest if k == 1 else wing_rest)
+
+        # Backing grip bar faces on Y = y_cup (-Y normal), Y = y_front (+Y normal), top (+Z), bottom (-Z)
+        mb.quad_pts((x0, y_cup, 0.0), (x1, y_cup, 0.0), (x1, y_cup, z_neck_bot), (x0, y_cup, z_neck_bot))
+        mb.quad_pts((x0, y_cup, z_neck_top), (x1, y_cup, z_neck_top), (x1, y_cup, z_top), (x0, y_cup, z_top))
+        for za, zb in [(0.0, z_neck_bot), (z_neck_bot, z_neck_top), (z_neck_top, z_top)]:
+            mb.quad_pts((x1, y_front, za), (x0, y_front, za), (x0, y_front, zb), (x1, y_front, zb))
+        mb.quad_pts((x0, y_cup, z_top), (x1, y_cup, z_top), (x1, y_front, z_top), (x0, y_front, z_top))
+        mb.quad_pts((x1, y_cup, 0.0), (x0, y_cup, 0.0), (x0, y_front, 0.0), (x1, y_front, 0.0))
+
+    # 2. Center rib side cheeks at X = +-RIB_W/2
+    for p0, p1, p2, p3 in [
+        ((y_tab, RIB_LEAD_Z), (y_tab, z_taper), (y_rib, z_taper), (y_rib, RIB_BOT_Z)),
+        ((y_tab, z_taper), (y_tab, z_neck_bot), (y_rib, z_neck_bot), (y_rib, z_taper)),
+    ]:
+        mb.quad_pts((x_rl, p0[0], p0[1]), (x_rl, p1[0], p1[1]), (x_rl, p2[0], p2[1]), (x_rl, p3[0], p3[1]))
+        mb.quad_pts((x_rr, p0[0], p0[1]), (x_rr, p3[0], p3[1]), (x_rr, p2[0], p2[1]), (x_rr, p1[0], p1[1]))
+
+    # 3. Backing bar left (-X) and right (+X) side walls
+    for za, zb in [(0.0, z_neck_bot), (z_neck_bot, z_neck_top), (z_neck_top, z_top)]:
+        mb.quad_pts((x_r, y_cup, za), (x_r, y_front, za), (x_r, y_front, zb), (x_r, y_cup, zb))
+        mb.quad_pts((x_l, y_front, za), (x_l, y_cup, za), (x_l, y_cup, zb), (x_l, y_front, zb))
+
+    # 4. Flat neck side caps (X = +-TAB_W_TOP/2, Z = 10..13, split along bottom at y_tab and y_rib)
+    neck_cap_yz = [
+        (y_back, z_neck_bot),
+        (y_tab, z_neck_bot),
+        (y_rib, z_neck_bot),
+        (y_cup, z_neck_bot),
+        (y_cup, z_neck_top),
+        (y_back, z_neck_top),
+    ]
+    for ia, ib, ic in triangulate_polygon_2d(neck_cap_yz):
+        ya, za = neck_cap_yz[ia]
+        yb, zb = neck_cap_yz[ib]
+        yc, zc = neck_cap_yz[ic]
+        mb.tri_pts((x_r, ya, za), (x_r, yb, zb), (x_r, yc, zc))
+        mb.tri_pts((x_l, ya, za), (x_l, yc, zc), (x_l, yb, zb))
+
+    # 5. Snug-lock taper side cheek (Z = 8..10, 5.7 deg)
+    hw_t = hw_test(z_taper)
+    hw_n = hw_test(z_neck_bot)
+    mb.quad_pts((+hw_t, y_back, z_taper), (+hw_t, y_tab, z_taper), (+hw_n, y_tab, z_neck_bot), (+hw_n, y_back, z_neck_bot))
+    mb.quad_pts((-hw_t, y_back, z_taper), (-hw_n, y_back, z_neck_bot), (-hw_n, y_tab, z_neck_bot), (-hw_t, y_tab, z_taper))
+
+    # 6. Main tab taper side cheek (Z = 0..8, 0.7 deg convex fan)
+    main_yz = [
+        (y_back, 0.0),
+        (y_chamf, 0.0),
+        (y_tab, TAB_CHAMFER),
+        (y_tab, RIB_LEAD_Z),
+        (y_tab, z_taper),
+        (y_back, z_taper),
+    ]
+    p0_y, p0_z = main_yz[0]
+    hw0 = hw_test(p0_z)
+    for i in range(1, len(main_yz) - 1):
+        p1_y, p1_z = main_yz[i]
+        p2_y, p2_z = main_yz[i + 1]
+        hw1, hw2 = hw_test(p1_z), hw_test(p2_z)
+        mb.tri_pts((+hw0, p0_y, p0_z), (+hw1, p1_y, p1_z), (+hw2, p2_y, p2_z))
+        mb.tri_pts((-hw0, p0_y, p0_z), (-hw2, p2_y, p2_z), (-hw1, p1_y, p1_z))
+
     return mb
 
 
@@ -697,11 +781,11 @@ def main():
     print("Generated:", full_path)
     print("  Verified watertight manifold:", full_stats)
 
-    # 2. Tiny clip-only bracket fit-test piece (12.1 x 9.7 x 34.0 mm, ~2.9 g, genus-0 solid)
+    # 2. Ultra-tiny clip-only bracket fit-test piece (12.1 x 9.7 x 15.0 mm, ~1.3 g, genus-0 solid)
     test_mesh = build_clip_fit_test()
     test_stats = test_mesh.verify_manifold(expected_genus=0)
     test_path = os.path.join(models_dir, "zojirushi_clip_fit_test.stl")
-    test_mesh.write_binary_stl(test_path, "Zojirushi Clip-Only Fit Test Rev H (12.1x9.7x34mm)")
+    test_mesh.write_binary_stl(test_path, "Zojirushi Ultra-Tiny Clip Fit Test Rev H (12.1x9.7x15mm)")
     print("Generated:", test_path)
     print("  Verified watertight manifold:", test_stats)
 

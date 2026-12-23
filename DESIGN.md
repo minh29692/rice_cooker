@@ -95,7 +95,7 @@ Because the mounting tab and cup bottom are coplanar (`Z = 0.0 mm`), the holder 
 
 ## 5. Fitment Test & Tolerance Tuning
 
-Before printing the full 60 mm holder, print the tiny **clip-only fit-test piece** (`models/zojirushi_clip_fit_test.stl` — `12.1 × 9.7 × 34.0 mm`, `~3.0 g`, ~5 minutes, no cup) to verify the snug wedge fit and `6.7 mm` bracket-front clearance on your Zojirushi:
+Before printing the full 60 mm holder, print the ultra-tiny **clip-only fit-test coupon** (`models/zojirushi_clip_fit_test.stl` — `12.1 × 9.7 × 15.0 mm`, `~1.4 g`, ~2–3 minutes, top `10 mm` of tapered tab + flat `3 mm` bridge + `2 mm` pull lip) to verify the snug wedge fit and `6.7 mm` bracket-front clearance on your Zojirushi:
 
 - **Stops too high before seating?** Reduce `XY Size Compensation` (Horizontal Expansion) in your slicer by `-0.08 mm` to `-0.12 mm`, or lower `TAB_W_TOP` in `scripts/generate_stl.py` from `12.1 mm` to `11.9 mm`.
 - **Still has slight wobble?** Increase `TAB_W_TOP` from `12.1 mm` to `12.3 mm`, or increase `RIB_H` from `1.2 mm` to `1.4 mm`.

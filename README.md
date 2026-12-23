@@ -37,7 +37,7 @@ A compact, support-free 3D-printable rice paddle (*shamoji*) holder designed to 
 
 ## Quick Fitment & Installation
 
-1. **Quick 5-Min Test Print**: Print [models/zojirushi_clip_fit_test.stl](models/zojirushi_clip_fit_test.stl) (`12.1 × 9.7 × 34.0 mm`, `~3.0 g`, no cup) to verify the bracket snug-lock fit and `6.7 mm` clearance before printing the full holder.
+1. **Quick 2-Min Test Print**: Print [models/zojirushi_clip_fit_test.stl](models/zojirushi_clip_fit_test.stl) (`12.1 × 9.7 × 15.0 mm`, `~1.4 g`, top `10 mm` of tapered tab + flat `3 mm` bridge, no cup/gusset) to verify the bracket snug-lock fit and `6.7 mm` clearance before printing the full holder.
 2. **Slide On**: Align the chamfered tip of the rear mounting tab with the top of your Zojirushi side bracket and slide straight down until the top snug-lock taper seats firmly against the bracket mouth.
 3. **Care**: Hand-wash with warm soapy water. Do not put PETG or PLA prints in the dishwasher.
 
@@ -46,7 +46,7 @@ A compact, support-free 3D-printable rice paddle (*shamoji*) holder designed to 
 ## Documentation & Files
 
 - [models/zojirushi_paddle_holder.stl](models/zojirushi_paddle_holder.stl) — Ready-to-slice watertight binary STL (Rev H, `21.0 × 10.5 mm` inner pocket, snug tapered tab + rounded upper gusset, `27.0 × 23.2 × 60.0 mm`, ~19 g PETG).
-- [models/zojirushi_clip_fit_test.stl](models/zojirushi_clip_fit_test.stl) — Tiny clip-only bracket fit-test STL (`12.1 × 9.7 × 34.0 mm`, `~3.0 g`, ~5 min, no cup) to verify snug wedge fit & front clearance before printing the full holder.
+- [models/zojirushi_clip_fit_test.stl](models/zojirushi_clip_fit_test.stl) — Ultra-tiny clip-only bracket fit-test STL (`12.1 × 9.7 × 15.0 mm`, `~1.4 g`, ~2–3 min, no cup/gusset) to verify snug wedge fit & front clearance before printing the full holder.
 - [scripts/generate_stl.py](scripts/generate_stl.py) — Parametric Python script to customize dimensions and regenerate watertight STLs.
 - [DESIGN.md](DESIGN.md) — Full mechanical specification, photo measurement verification, tolerance analysis, and DFM details.
 - [docs/images/orthographic_views.png](docs/images/orthographic_views.png) — 2D multi-view orthographic blueprint (Front, Top, Right Side).
