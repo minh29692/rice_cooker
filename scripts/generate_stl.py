@@ -1,24 +1,23 @@
 #!/usr/bin/env python3
 """
-Parametric watertight binary STL generator for the Zojirushi Rice Cooker Paddle Holder (Rev F).
+Parametric watertight binary STL generator for the Zojirushi Rice Cooker Paddle Holder (Rev H).
 
 All dimensions are in millimeters (mm), oriented upright for support-free FDM printing
 (flat cup base + tab bottom on build plate at Z = 0.0 mm).
 
-Rev F upgrades over Rev E:
-  - Rounds all pointy corners on the upper gusset and mounting neck:
-      * Convex R2.0 mm back-top corner fillet (eliminates the sharp 90° back-top edge)
-      * Concave R2.0 mm lower gusset knee fillet (smooth transition into 45° gusset)
-      * Concave R3.0 mm upper cup-wall blend fillet (eliminates stress riser at cup wall)
-      * Smooth R1.6 mm top-left & top-right lateral shoulder rounding along the entire
-        neck & upper gusset (eliminates sharp 3D corner edges)
-  - Raises nominal neck height slightly (4.0 -> 4.8 mm) so that every load-bearing
-    cross-section along the neck and gusset is strictly stronger than Rev E while
-    preserving the exact tab fitment and 100% support-free upright printing (nz >= 0).
+Rev H upgrades over Rev G (tailored to measured 18.8 x 8.5 mm paddle handle):
+  - Slimmer, low-rattle paddle pocket:
+      * Cup inner pocket: 21.0 x 10.5 mm (was 26.0 x 12.0 mm) — gives ~1.1 mm/side width
+        clearance and ~1.0 mm/side depth clearance for an 18.8 x 8.5 mm handle (~2.2 deg lean)
+      * Cup outer footprint: 27.0 x 16.5 mm (23.2 mm total depth from cooker wall),
+        lowering cup weight and moving center of gravity closer to the cooker wall
+      * Proportional stadium drain slot: 10.0 x 5.0 mm (slanted floor ~24 deg sides / ~42 deg front-back)
+  - Retains all Rev G mounting upgrades: 2-stage tapered snug-fit tab (11.2 -> 11.7 -> 12.1 mm),
+    2.35 mm base + 3.6 x 1.2 mm center rib, and Rev F rounded upper gusset (R2/R2/R3 + R1.6 sides).
 
 Outputs:
-  - models/zojirushi_paddle_holder.stl   (Full Rev F holder: 32.0 x 24.7 x 60.0 mm)
-  - models/zojirushi_clip_fit_test.stl   (Quick 10-min clip fit-test coupon: Z = 0..34 mm)
+  - models/zojirushi_paddle_holder.stl   (Full Rev H holder: 27.0 x 23.2 x 60.0 mm)
+  - models/zojirushi_clip_fit_test.stl   (Tiny 5-min clip-only fit test: 12.1 x 9.7 x 34.0 mm, ~2.9 g)
 """
 
 import math
@@ -27,41 +26,75 @@ import struct
 from collections import defaultdict
 
 # ==============================================================================
-# PARAMETRIC DIMENSIONS (Rev F — Slim Fit, Low-Mount, Full-Height Rib, Rounded Gusset)
+# PARAMETRIC DIMENSIONS (Rev H — Tailored 21.0x10.5 Pocket, Snug Tapered Tab, Rounded Gusset)
 # ==============================================================================
-CUP_OUTER_W = 32.0       # X: [-16.0, +16.0]
-CUP_OUTER_D = 18.0       # Y: [6.7, 24.7]
+CUP_OUTER_W = 27.0       # X: [-13.5, +13.5] (inner width 21.0 mm for 18.8 mm paddle)
+CUP_OUTER_D = 16.5       # Y: [6.7, 23.2]    (inner depth 10.5 mm for 8.5 mm paddle)
 CUP_HEIGHT = 60.0        # Z: [0.0, 60.0]
-WALL = 3.0               # Inner cup: 26.0 x 12.0 mm
+WALL = 3.0               # Inner cup: 21.0 x 10.5 mm
 OUTER_R = 3.5            # Outer corner radius
 INNER_R = 2.0            # Inner corner radius
 
-DRAIN_W = 12.0           # Bottom drain slot width
-DRAIN_D = 6.0            # Bottom drain slot depth
-DRAIN_R = 3.0            # Full stadium radius (DRAIN_D / 2)
+DRAIN_W = 10.0           # Bottom drain slot width
+DRAIN_D = 5.0            # Bottom drain slot depth
+DRAIN_R = 2.5            # Full stadium radius (DRAIN_D / 2)
 FLOOR_DRAIN_Z = 2.0      # Floor thickness at drain rim
 FLOOR_WALL_Z = 4.5       # Floor height at inner walls (slanted drain basin)
 
-TAB_W = 10.4             # Fits verified 11.0-11.4 mm bracket slot
-TAB_T = 2.4              # Base thickness (clears 2.7-2.9 mm shoulders)
+# 2-stage tapered mounting tab for ruler-verified 11.8-12.0 mm inner bracket slot
+TAB_W_BOT = 11.2         # Width at Z = 0.0 mm (easy lead-in, forgives elephant's foot)
+TAB_W_MID = 11.7         # Width at Z = TAB_TAPER_Z (20.0 mm) — 0.7 deg main taper
+TAB_W_TOP = 12.1         # Width at Z = TAB_LEN (22.0 mm) & neck/gusset — 5.7 deg snug-lock
+TAB_TAPER_Z = 20.0       # Z height where snug-lock top taper starts
+TAB_W = TAB_W_TOP        # Top/neck width alias (12.1 mm)
+TAB_T = 2.35             # Base thickness (clears verified 2.5-2.6 mm end corners)
 TAB_LEN = 22.0           # Drops 22.0 mm below bracket top (clears 30 mm countertop)
 TAB_CHAMFER = 1.0        # 1.0 mm x 45 deg bottom front lead-in chamfer
 
-RIB_W = 3.2              # Center alignment rib width
-RIB_H = 0.8              # Protrusion past TAB_T (3.2 mm total at center)
-RIB_BOT_Z = 2.5          # Bottom of full-height rib (with 45 deg lead-in below)
-RIB_LEAD_Z = 1.7         # 45 deg ramp from Z=1.7 (Y=2.4) to Z=2.5 (Y=3.2)
+RIB_W = 3.6              # Center alignment rib width (fits verified ~5.4 mm center recess)
+RIB_H = 1.2              # Protrusion past TAB_T (3.55 mm total inside 3.96 mm recess)
+RIB_LEAD_Z = 1.5         # Start of 45 deg rib lead-in ramp (Y = 2.35)
+RIB_BOT_Z = RIB_LEAD_Z + RIB_H  # 2.7 mm (full rib depth reached cleanly at 45 deg)
 
-NECK_GAP = 4.3           # Cup back wall at Y = TAB_T + NECK_GAP = 6.7 mm (clears ~6.0 mm bracket)
+NECK_GAP = 4.35          # Cup back wall at Y = TAB_T + NECK_GAP = 6.70 mm (clears ~6.0 mm bracket)
 NECK_H = 4.8             # Nominal neck thickness (Z = 22.0..26.8) compensating for corner rounding
 GUSSET_BACK_R = 2.0      # Convex back-top corner fillet radius (Y = 0.0..2.0)
 GUSSET_KNEE_R = 2.0      # Concave fillet radius from horizontal neck top into 45 deg ramp
 GUSSET_CUP_R = 3.0       # Concave fillet radius blending 45 deg ramp tangentially into cup wall
 GUSSET_SIDE_R = 1.6      # Lateral quarter-round fillet radius along top-left & top-right gusset edges
 
-CUP_Y0 = TAB_T + NECK_GAP        # 6.7 mm
-CUP_Y1 = CUP_Y0 + CUP_OUTER_D    # 24.7 mm
-CUP_CY = (CUP_Y0 + CUP_Y1) / 2.0  # 15.7 mm
+CUP_Y0 = TAB_T + NECK_GAP        # 6.70 mm
+CUP_Y1 = CUP_Y0 + CUP_OUTER_D    # 24.70 mm
+CUP_CY = (CUP_Y0 + CUP_Y1) / 2.0  # 15.70 mm
+
+
+def tab_half_width(z):
+    """Piecewise-linear half-width of the 2-stage tapered mounting tab at height z."""
+    if z <= 0.0:
+        return TAB_W_BOT / 2.0
+    if z <= TAB_TAPER_Z:
+        t = z / TAB_TAPER_Z
+        return (TAB_W_BOT + (TAB_W_MID - TAB_W_BOT) * t) / 2.0
+    if z <= TAB_LEN:
+        t = (z - TAB_TAPER_Z) / (TAB_LEN - TAB_TAPER_Z)
+        return (TAB_W_MID + (TAB_W_TOP - TAB_W_MID) * t) / 2.0
+    return TAB_W_TOP / 2.0
+
+
+def map_taper_x(x_top, z):
+    """
+    Map a top-width X coordinate (at Z = TAB_LEN) to its tapered X coordinate at height z.
+    Center rib coordinates (|x_top| <= RIB_W/2) stay strictly vertical; left & right wings
+    scale linearly to +-tab_half_width(z).
+    """
+    hr = RIB_W / 2.0
+    if abs(x_top) <= hr + 1e-9:
+        return x_top
+    hx_top = TAB_W_TOP / 2.0
+    hx_z = tab_half_width(z)
+    sign = -1.0 if x_top < 0.0 else 1.0
+    frac = (abs(x_top) - hr) / (hx_top - hr)
+    return sign * (hr + frac * (hx_z - hr))
 
 
 def _cross(a, b):
@@ -88,7 +121,6 @@ def triangulate_polygon_2d(pts):
     n = len(pts)
     assert n >= 3
 
-    # Verify CCW orientation (positive signed area)
     area2 = 0.0
     for i in range(n):
         x0, y0 = pts[i]
@@ -119,7 +151,7 @@ def triangulate_polygon_2d(pts):
             i_next = idx[(k + 1) % m]
             a, b, c = pts[i_prev], pts[i_curr], pts[i_next]
             if cross2(a, b, c) <= 1e-10:
-                continue  # Reflex or collinear vertex
+                continue
             has_inside = False
             for j in idx:
                 if j in (i_prev, i_curr, i_next):
@@ -133,7 +165,6 @@ def triangulate_polygon_2d(pts):
                 found = True
                 break
         if not found:
-            # Handle collinear boundary vertex fallback
             for k in range(m):
                 i_prev = idx[(k - 1) % m]
                 i_curr = idx[k]
@@ -155,17 +186,13 @@ def build_gusset_spine_yz(n_back=8, n_knee=6, n_cup=8):
     z_neck_top = TAB_LEN + NECK_H
     t225 = math.tan(math.pi / 8.0)
 
-    # Virtual intersection of horizontal top (Z = z_neck_top) and 45 deg gusset ramp:
-    # Placed so the concave knee fillet starts directly tangent to the back-top convex arc.
     d_knee = GUSSET_KNEE_R * t225
     y_knee = GUSSET_BACK_R + d_knee
 
-    # Virtual intersection of 45 deg gusset ramp with vertical cup back wall (Y = CUP_Y0):
     z_cup_virt = z_neck_top + (CUP_Y0 - y_knee)
     d_cup = GUSSET_CUP_R * t225
     z_gusset_top = z_cup_virt + d_cup
 
-    # Verify non-overlapping arcs along the 45 deg ramp
     y_k1 = y_knee + d_knee / math.sqrt(2.0)
     y_c0 = CUP_Y0 - d_cup / math.sqrt(2.0)
     assert y_c0 >= y_k1 - 1e-6, f"Knee and cup fillets overlap: y_k1={y_k1:.3f}, y_c0={y_c0:.3f}"
@@ -192,7 +219,6 @@ def build_gusset_spine_yz(n_back=8, n_knee=6, n_cup=8):
         if math.hypot(p[0] - pts[-1][0], p[1] - pts[-1][1]) > 1e-6:
             pts.append(p)
 
-    # Snap exact endpoints to avoid floating-point drift
     pts[0] = (0.0, z_neck_top - GUSSET_BACK_R)
     pts[-1] = (CUP_Y0, z_gusset_top)
     return pts, z_gusset_top
@@ -201,29 +227,25 @@ def build_gusset_spine_yz(n_back=8, n_knee=6, n_cup=8):
 def build_gusset_arch_xdz(n_side=6):
     """
     Build the transverse (X, dZ) rounded-shoulder profile across the neck/gusset width
-    from X = -TAB_W/2 to X = +TAB_W/2, including exact rib breakpoints X = +-RIB_W/2.
+    from X = -TAB_W_TOP/2 to X = +TAB_W_TOP/2, including exact rib breakpoints X = +-RIB_W/2.
     """
-    hx = TAB_W / 2.0
+    hx = TAB_W_TOP / 2.0
     hr = RIB_W / 2.0
     r = GUSSET_SIDE_R
     assert hx - r > hr + 1e-6, "GUSSET_SIDE_R must leave flat crest across center rib width"
 
     arch = []
-    # Left quarter-round: angle pi -> pi/2 (X: -hx -> -hx + r, dZ: -r -> 0)
     for i in range(n_side + 1):
         a = math.pi - (math.pi / 2.0) * i / n_side
         arch.append(((-hx + r) + r * math.cos(a), r * (math.sin(a) - 1.0)))
 
-    # Exact rib split breakpoints on flat crest (dZ = 0.0)
     arch.append((-hr, 0.0))
     arch.append((+hr, 0.0))
 
-    # Right quarter-round: angle pi/2 -> 0 (X: +hx - r -> +hx, dZ: 0 -> -r)
     for i in range(n_side + 1):
         a = (math.pi / 2.0) * (1.0 - i / n_side)
         arch.append(((+hx - r) + r * math.cos(a), r * (math.sin(a) - 1.0)))
 
-    # Snap exact outer endpoints
     arch[0] = (-hx, -r)
     arch[-1] = (+hx, -r)
     return arch
@@ -253,7 +275,6 @@ class MeshBuilder:
         self.faces.append((i0, i1, i2))
 
     def quad(self, i0, i1, i2, i3):
-        # Right-hand rule: (i0, i1, i2) and (i0, i2, i3)
         self.tri(i0, i1, i2)
         self.tri(i0, i2, i3)
 
@@ -312,7 +333,7 @@ class MeshBuilder:
             "size": [bmax[i] - bmin[i] for i in range(3)],
         }
 
-    def write_binary_stl(self, path, header_text="Zojirushi Paddle Holder Rev F"):
+    def write_binary_stl(self, path, header_text="Zojirushi Paddle Holder Rev H"):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         header = header_text.encode("ascii")[:80].ljust(80, b"\x00")
         with open(path, "wb") as f:
@@ -337,49 +358,41 @@ class MeshBuilder:
 
 
 def build_paddle_holder(cup_height=CUP_HEIGHT):
-    """Build the complete watertight Rev F paddle holder mesh with rounded upper gusset."""
+    """Build the complete watertight Rev G paddle holder mesh with tapered snug-fit tab and rounded gusset."""
     mb = MeshBuilder()
 
-    # Build smooth rounded upper gusset spine (YZ) and rounded lateral arch (X, dZ)
     spine_yz, z_gusset_top = build_gusset_spine_yz()
     arch_xdz = build_gusset_arch_xdz()
     P = len(arch_xdz)
     M = len(spine_yz)
 
-    x_tab_l = -TAB_W / 2.0   # -5.2
-    x_rib_l = -RIB_W / 2.0   # -1.6
-    x_rib_r = +RIB_W / 2.0   # +1.6
-    x_tab_r = +TAB_W / 2.0   # +5.2
+    x_tab_l_top = -TAB_W_TOP / 2.0  # -6.05
+    x_tab_r_top = +TAB_W_TOP / 2.0  # +6.05
+    x_rib_l = -RIB_W / 2.0          # -1.80
+    x_rib_r = +RIB_W / 2.0          # +1.80
 
     back_xs = [x for x, _ in arch_xdz]
 
-    # Build 3 matching CCW loops with IDENTICAL vertex count!
     def structured_loop(w, d, r, splits_x):
         hx, hy = w / 2.0, d / 2.0
         r = min(r, hx, hy)
         n_arc = 12
         pts = []
-        # Back edge: left to right with interior split points scaled proportionally
         xl, xr = -hx + r, hx - r
         pts.append((xl, CUP_CY - hy))
         for xs in splits_x:
             pts.append((xs, CUP_CY - hy))
         pts.append((xr, CUP_CY - hy))
-        # Back-right arc (-90 -> 0)
         for i in range(1, n_arc + 1):
             a = -math.pi / 2.0 + (math.pi / 2.0) * i / n_arc
             pts.append((hx - r + r * math.cos(a), CUP_CY - hy + r + r * math.sin(a)))
-        # Front-right arc (0 -> 90)
         for i in range(1, n_arc + 1):
             a = (math.pi / 2.0) * i / n_arc
             pts.append((hx - r + r * math.cos(a), CUP_CY + hy - r + r * math.sin(a)))
-        # Front edge: right to left
         pts.append((-hx + r, CUP_CY + hy))
-        # Front-left arc (90 -> 180)
         for i in range(1, n_arc + 1):
             a = math.pi / 2.0 + (math.pi / 2.0) * i / n_arc
             pts.append((-hx + r + r * math.cos(a), CUP_CY + hy - r + r * math.sin(a)))
-        # Back-left arc (180 -> 270, excluding endpoint which is pts[0])
         for i in range(1, n_arc):
             a = math.pi + (math.pi / 2.0) * i / n_arc
             pts.append((-hx + r + r * math.cos(a), CUP_CY - hy + r + r * math.sin(a)))
@@ -397,12 +410,10 @@ def build_paddle_holder(cup_height=CUP_HEIGHT):
     N = len(loop_outer)
     assert len(loop_inner) == N and len(loop_drain) == N
 
-    # Portal spans edge indices i = 1 .. P-1 on loop_outer (from x=-5.2 to x=+5.2)
+    # Portal spans edge indices i = 1 .. P-1 on loop_outer (from x=-6.05 to x=+6.05)
     portal_edges = set(range(1, P))
 
     # --- 1. CUP OUTER WALL ---
-    # Split Z at [0.0, z_neck_bot, z_arch_side, z_gusset_top, cup_height] so side caps and
-    # upper arch spandrels stitch vertex-for-vertex with zero T-junctions.
     z_neck_bot = TAB_LEN                        # 22.0
     z_arch_side = z_gusset_top - GUSSET_SIDE_R  # ~30.314
     assert cup_height > z_gusset_top + 0.5, f"cup_height ({cup_height}) must exceed z_gusset_top ({z_gusset_top:.2f})"
@@ -415,19 +426,16 @@ def build_paddle_holder(cup_height=CUP_HEIGHT):
             x0, y0 = loop_outer[i]
             x1, y1 = loop_outer[j]
             if zi == 1 and i in portal_edges:
-                # Open portal below the rounded gusset arch
                 continue
             if zi == 2 and i in portal_edges:
-                # Upper spandrels on cup back wall between rounded arch and z_gusset_top
                 k = i - 1
                 za = z_gusset_top + arch_xdz[k][1]
                 zb = z_gusset_top + arch_xdz[k + 1][1]
                 mb.quad_pts((x0, y0, za), (x1, y1, zb), (x1, y1, z1), (x0, y0, z1))
                 continue
-            # Standard outer wall quad (outward normal)
             mb.quad_pts((x0, y0, z0), (x1, y1, z0), (x1, y1, z1), (x0, y0, z1))
 
-    # --- 2. CUP TOP RIM (Z = cup_height, outward normal +Z) ---
+    # --- 2. CUP TOP RIM (Z = cup_height) ---
     for i in range(N):
         j = (i + 1) % N
         ox0, oy0 = loop_outer[i]
@@ -463,7 +471,7 @@ def build_paddle_holder(cup_height=CUP_HEIGHT):
         mb.quad_pts((dx0, dy0, FLOOR_DRAIN_Z), (dx1, dy1, FLOOR_DRAIN_Z),
                     (dx1, dy1, 0.0), (dx0, dy0, 0.0))
 
-    # --- 6. FLAT OUTER CUP BASE (Z = 0.0, outward normal -Z) ---
+    # --- 6. FLAT OUTER CUP BASE (Z = 0.0) ---
     for i in range(N):
         j = (i + 1) % N
         ox0, oy0 = loop_outer[i]
@@ -473,104 +481,206 @@ def build_paddle_holder(cup_height=CUP_HEIGHT):
         mb.quad_pts((ox1, oy1, 0.0), (ox0, oy0, 0.0),
                     (dx0, dy0, 0.0), (dx1, dy1, 0.0))
 
-    # ==========================================================================
-    # 7. MOUNTING TAB + FULL-HEIGHT CENTER RIB + ROUNDED NECK & UPPER GUSSET
-    # ==========================================================================
-    y_back = 0.0
-    y_chamf = TAB_T - TAB_CHAMFER  # 1.4
-    y_tab = TAB_T                  # 2.4
-    y_rib = TAB_T + RIB_H          # 3.2
-    y_cup = CUP_Y0                 # 6.7
+    # 7. Mounting tab + center rib + rounded upper gusset (shared with clip-only fit test)
+    _add_mounting_clip(mb, spine_yz, arch_xdz)
+    return mb
 
-    # 7a. Smooth 3D lofted upper surface of neck & gusset: P(s, k) = (x_k, y_s, z_s + dz_k)
-    #     Every face has nz >= 0 (100% support-free) and is C1-tangent to all 4 walls.
+
+def _add_mounting_clip(mb, spine_yz, arch_xdz):
+    """Append the 2-stage tapered mounting tab, full-height center rib, neck, and rounded upper gusset."""
+    P = len(arch_xdz)
+    M = len(spine_yz)
+
+    x_tab_l_top = -TAB_W_TOP / 2.0
+    x_tab_r_top = +TAB_W_TOP / 2.0
+    x_rib_l = -RIB_W / 2.0
+    x_rib_r = +RIB_W / 2.0
+    z_neck_bot = TAB_LEN
+
+    y_back = 0.0
+    y_chamf = TAB_T - TAB_CHAMFER
+    y_tab = TAB_T
+    y_rib = TAB_T + RIB_H
+    y_cup = CUP_Y0
+
+    # a. Smooth 3D lofted upper surface of neck & gusset (Z >= 22.0, width = TAB_W_TOP)
     for s in range(M - 1):
         y0, z0 = spine_yz[s]
         y1, z1 = spine_yz[s + 1]
         for k in range(P - 1):
             x0, dz0 = arch_xdz[k]
             x1, dz1 = arch_xdz[k + 1]
-            p00 = (x0, y0, z0 + dz0)
-            p01 = (x1, y0, z0 + dz1)
-            p11 = (x1, y1, z1 + dz1)
-            p10 = (x0, y1, z1 + dz0)
-            mb.quad_pts(p00, p01, p11, p10)
+            mb.quad_pts(
+                (x0, y0, z0 + dz0),
+                (x1, y0, z0 + dz1),
+                (x1, y1, z1 + dz1),
+                (x0, y1, z1 + dz0),
+            )
 
-    # 7b. Tab back wall (Y = 0.0), bottom, lead-in chamfer, front face, rib, & neck underside
+    # b. Swept skin for tapered back wall, bottom, chamfer, front face, rib, & flat neck underside
     z_spine_0 = spine_yz[0][1]
 
-    def sweep_chain(x0, x1, chain):
+    def sweep_tapered_chain(x0_top, x1_top, chain):
         for idx_c in range(len(chain) - 1):
             ya, za = chain[idx_c]
             yb, zb = chain[idx_c + 1]
-            mb.quad_pts((x0, ya, za), (x0, yb, zb), (x1, yb, zb), (x1, ya, za))
+            xa0 = map_taper_x(x0_top, za)
+            xa1 = map_taper_x(x1_top, za)
+            xb0 = map_taper_x(x0_top, zb)
+            xb1 = map_taper_x(x1_top, zb)
+            mb.quad_pts((xa0, ya, za), (xb0, yb, zb), (xb1, yb, zb), (xa1, ya, za))
 
-    lower_chain = [
+    back_lower_chain = [
+        (y_back, z_neck_bot),
+        (y_back, TAB_TAPER_Z),
         (y_back, 0.0),
         (y_chamf, 0.0),
         (y_tab, TAB_CHAMFER),
         (y_tab, RIB_LEAD_Z),
     ]
-    wing_rest = [(y_tab, RIB_LEAD_Z), (y_tab, z_neck_bot), (y_rib, z_neck_bot), (y_cup, z_neck_bot)]
-    rib_rest = [(y_tab, RIB_LEAD_Z), (y_rib, RIB_BOT_Z), (y_rib, z_neck_bot), (y_cup, z_neck_bot)]
-
-    for k in range(P - 1):
-        x0, dz0 = arch_xdz[k]
-        x1, dz1 = arch_xdz[k + 1]
-        # Back wall (Y = 0.0) up to curved arch at s = 0 (outward normal -Y)
-        mb.quad_pts(
-            (x0, y_back, z_spine_0 + dz0),
-            (x0, y_back, 0.0),
-            (x1, y_back, 0.0),
-            (x1, y_back, z_spine_0 + dz1),
-        )
-        # Bottom + chamfer + lower front
-        sweep_chain(x0, x1, lower_chain)
-        # Upper front + neck underside (center rib vs. left/right wings)
-        if x0 >= x_rib_l - 1e-6 and x1 <= x_rib_r + 1e-6:
-            sweep_chain(x0, x1, rib_rest)
-        else:
-            sweep_chain(x0, x1, wing_rest)
-
-    # 7c. Center rib side cheeks at X = -1.6 (-X normal) and X = +1.6 (+X normal)
-    mb.quad_pts(
-        (x_rib_l, y_tab, RIB_LEAD_Z),
-        (x_rib_l, y_tab, z_neck_bot),
-        (x_rib_l, y_rib, z_neck_bot),
-        (x_rib_l, y_rib, RIB_BOT_Z),
-    )
-    mb.quad_pts(
-        (x_rib_r, y_tab, RIB_LEAD_Z),
-        (x_rib_r, y_rib, RIB_BOT_Z),
-        (x_rib_r, y_rib, z_neck_bot),
-        (x_rib_r, y_tab, z_neck_bot),
-    )
-
-    # 7d. Outer left (X = -5.2) and right (X = +5.2) planar side caps
-    #     CCW boundary loop in (Y, Z) matches every boundary vertex exactly.
-    side_poly_yz = [
-        (y_back, 0.0),
-        (y_chamf, 0.0),
-        (y_tab, TAB_CHAMFER),
+    wing_rest = [
         (y_tab, RIB_LEAD_Z),
+        (y_tab, TAB_TAPER_Z),
         (y_tab, z_neck_bot),
         (y_rib, z_neck_bot),
         (y_cup, z_neck_bot),
     ]
-    # Add upper rounded spine shifted by -GUSSET_SIDE_R in reverse (from Y=6.7 back to Y=0.0)
-    for y_s, z_s in reversed(spine_yz):
-        side_poly_yz.append((y_s, z_s - GUSSET_SIDE_R))
+    rib_rest = [
+        (y_tab, RIB_LEAD_Z),
+        (y_rib, RIB_BOT_Z),
+        (y_rib, TAB_TAPER_Z),
+        (y_rib, z_neck_bot),
+        (y_cup, z_neck_bot),
+    ]
 
-    side_tris_idx = triangulate_polygon_2d(side_poly_yz)
-    for ia, ib, ic in side_tris_idx:
-        ya, za = side_poly_yz[ia]
-        yb, zb = side_poly_yz[ib]
-        yc, zc = side_poly_yz[ic]
-        # +X cap (right): CCW in (Y, Z) yields outward normal +X
-        mb.tri_pts((x_tab_r, ya, za), (x_tab_r, yb, zb), (x_tab_r, yc, zc))
-        # -X cap (left): reversed winding yields outward normal -X
-        mb.tri_pts((x_tab_l, ya, za), (x_tab_l, yc, zc), (x_tab_l, yb, zb))
+    for k in range(P - 1):
+        x0, dz0 = arch_xdz[k]
+        x1, dz1 = arch_xdz[k + 1]
+        mb.quad_pts(
+            (x0, y_back, z_spine_0 + dz0),
+            (x0, y_back, z_neck_bot),
+            (x1, y_back, z_neck_bot),
+            (x1, y_back, z_spine_0 + dz1),
+        )
+        sweep_tapered_chain(x0, x1, back_lower_chain)
+        if x0 >= x_rib_l - 1e-6 and x1 <= x_rib_r + 1e-6:
+            sweep_tapered_chain(x0, x1, rib_rest)
+        else:
+            sweep_tapered_chain(x0, x1, wing_rest)
 
+    # c. Center rib side cheeks at X = +-RIB_W/2
+    rib_cheek_quads = [
+        ((y_tab, RIB_LEAD_Z), (y_tab, TAB_TAPER_Z), (y_rib, TAB_TAPER_Z), (y_rib, RIB_BOT_Z)),
+        ((y_tab, TAB_TAPER_Z), (y_tab, z_neck_bot), (y_rib, z_neck_bot), (y_rib, TAB_TAPER_Z)),
+    ]
+    for p0, p1, p2, p3 in rib_cheek_quads:
+        mb.quad_pts((x_rib_l, p0[0], p0[1]), (x_rib_l, p1[0], p1[1]),
+                    (x_rib_l, p2[0], p2[1]), (x_rib_l, p3[0], p3[1]))
+        mb.quad_pts((x_rib_r, p0[0], p0[1]), (x_rib_r, p3[0], p3[1]),
+                    (x_rib_r, p2[0], p2[1]), (x_rib_r, p1[0], p1[1]))
+
+    # d. Outer left & right side walls (3 exact planar panels per side)
+    upper_cap_yz = [
+        (y_back, z_neck_bot),
+        (y_tab, z_neck_bot),
+        (y_rib, z_neck_bot),
+        (y_cup, z_neck_bot),
+    ] + [(y_s, z_s - GUSSET_SIDE_R) for y_s, z_s in reversed(spine_yz)]
+    for ia, ib, ic in triangulate_polygon_2d(upper_cap_yz):
+        ya, za = upper_cap_yz[ia]
+        yb, zb = upper_cap_yz[ib]
+        yc, zc = upper_cap_yz[ic]
+        mb.tri_pts((x_tab_r_top, ya, za), (x_tab_r_top, yb, zb), (x_tab_r_top, yc, zc))
+        mb.tri_pts((x_tab_l_top, ya, za), (x_tab_l_top, yc, zc), (x_tab_l_top, yb, zb))
+
+    hw20 = tab_half_width(TAB_TAPER_Z)
+    hw22 = tab_half_width(z_neck_bot)
+    mb.quad_pts((+hw20, y_back, TAB_TAPER_Z), (+hw20, y_tab, TAB_TAPER_Z),
+                (+hw22, y_tab, z_neck_bot), (+hw22, y_back, z_neck_bot))
+    mb.quad_pts((-hw20, y_back, TAB_TAPER_Z), (-hw22, y_back, z_neck_bot),
+                (-hw22, y_tab, z_neck_bot), (-hw20, y_tab, TAB_TAPER_Z))
+
+    main_cheek_yz = [
+        (y_back, 0.0),
+        (y_chamf, 0.0),
+        (y_tab, TAB_CHAMFER),
+        (y_tab, RIB_LEAD_Z),
+        (y_tab, TAB_TAPER_Z),
+        (y_back, TAB_TAPER_Z),
+    ]
+    p0_y, p0_z = main_cheek_yz[0]
+    hw0 = tab_half_width(p0_z)
+    for idx_m in range(1, len(main_cheek_yz) - 1):
+        p1_y, p1_z = main_cheek_yz[idx_m]
+        p2_y, p2_z = main_cheek_yz[idx_m + 1]
+        hw1, hw2 = tab_half_width(p1_z), tab_half_width(p2_z)
+        mb.tri_pts((+hw0, p0_y, p0_z), (+hw1, p1_y, p1_z), (+hw2, p2_y, p2_z))
+        mb.tri_pts((-hw0, p0_y, p0_z), (-hw2, p2_y, p2_z), (-hw1, p1_y, p1_z))
+
+
+def build_clip_fit_test(back_thickness=3.0, total_height=34.0):
+    """
+    Build a tiny, minimal clip-only bracket fit-test piece (no paddle cup).
+    Reuses the exact Rev H mounting tab, center rib, neck standoff (Y = 6.7 mm),
+    and rounded upper gusset, backed by a slim 3.0 mm x 12.1 mm vertical grip bar
+    coplanar at Z = 0.0 mm for 100% support-free upright printing (~2.9 g, ~5 min).
+    """
+    mb = MeshBuilder()
+    spine_yz, z_gusset_top = build_gusset_spine_yz()
+    arch_xdz = build_gusset_arch_xdz()
+    P = len(arch_xdz)
+
+    y0 = CUP_Y0                       # 6.70 mm (exact bracket-front clearance plane)
+    y1 = CUP_Y0 + back_thickness      # 9.70 mm
+    z_neck_bot = TAB_LEN              # 22.0 mm
+    z_arch_side = z_gusset_top - GUSSET_SIDE_R
+    assert total_height > z_gusset_top + 0.5
+    z_levels = [0.0, z_neck_bot, z_arch_side, z_gusset_top, total_height]
+
+    # 1. Backing grip bar: back face (Y = y0, normal -Y) with open portal for neck/gusset
+    for k in range(P - 1):
+        x0, dz0 = arch_xdz[k]
+        x1, dz1 = arch_xdz[k + 1]
+        # Below neck (Z = 0..22.0)
+        mb.quad_pts((x0, y0, 0.0), (x1, y0, 0.0), (x1, y0, z_neck_bot), (x0, y0, z_neck_bot))
+        # Spandrels above rounded arch up to z_gusset_top
+        za = z_gusset_top + dz0
+        zb = z_gusset_top + dz1
+        mb.quad_pts((x0, y0, za), (x1, y0, zb), (x1, y0, z_gusset_top), (x0, y0, z_gusset_top))
+        # Above gusset (Z = z_gusset_top..total_height)
+        mb.quad_pts((x0, y0, z_gusset_top), (x1, y0, z_gusset_top),
+                    (x1, y0, total_height), (x0, y0, total_height))
+
+    # 2. Backing grip bar: front face (Y = y1, normal +Y) segmented at z_levels
+    for zi in range(len(z_levels) - 1):
+        za, zb = z_levels[zi], z_levels[zi + 1]
+        for k in range(P - 1):
+            x0, _ = arch_xdz[k]
+            x1, _ = arch_xdz[k + 1]
+            mb.quad_pts((x1, y1, za), (x0, y1, za), (x0, y1, zb), (x1, y1, zb))
+
+    # 3. Backing grip bar: top (+Z) and bottom (-Z) caps
+    for k in range(P - 1):
+        x0, _ = arch_xdz[k]
+        x1, _ = arch_xdz[k + 1]
+        # Top cap (normal +Z)
+        mb.quad_pts((x0, y0, total_height), (x1, y0, total_height),
+                    (x1, y1, total_height), (x0, y1, total_height))
+        # Bottom cap (normal -Z)
+        mb.quad_pts((x1, y0, 0.0), (x0, y0, 0.0), (x0, y1, 0.0), (x1, y1, 0.0))
+
+    # 4. Backing grip bar: left (-X) and right (+X) side walls
+    x_l = arch_xdz[0][0]
+    x_r = arch_xdz[-1][0]
+    for zi in range(len(z_levels) - 1):
+        za, zb = z_levels[zi], z_levels[zi + 1]
+        # Right wall (+X normal)
+        mb.quad_pts((x_r, y0, za), (x_r, y1, za), (x_r, y1, zb), (x_r, y0, zb))
+        # Left wall (-X normal)
+        mb.quad_pts((x_l, y1, za), (x_l, y0, za), (x_l, y0, zb), (x_l, y1, zb))
+
+    # 5. Attach exact identical mounting clip
+    _add_mounting_clip(mb, spine_yz, arch_xdz)
     return mb
 
 
@@ -579,19 +689,19 @@ def main():
     models_dir = os.path.join(repo_root, "models")
     os.makedirs(models_dir, exist_ok=True)
 
-    # 1. Full Rev F paddle holder (60.0 mm tall)
+    # 1. Full Rev H paddle holder (60.0 mm tall, genus-1 with drain hole)
     full_mesh = build_paddle_holder(cup_height=CUP_HEIGHT)
     full_stats = full_mesh.verify_manifold(expected_genus=1)
     full_path = os.path.join(models_dir, "zojirushi_paddle_holder.stl")
-    full_mesh.write_binary_stl(full_path, "Zojirushi Rice Cooker Paddle Holder Rev F (32x24.7x60mm)")
+    full_mesh.write_binary_stl(full_path, "Zojirushi Rice Cooker Paddle Holder Rev H (27x23.2x60mm)")
     print("Generated:", full_path)
     print("  Verified watertight manifold:", full_stats)
 
-    # 2. Quick clip fit-test coupon (34.0 mm tall — includes full tab, rib, neck, rounded gusset, and slanted floor)
-    test_mesh = build_paddle_holder(cup_height=34.0)
-    test_stats = test_mesh.verify_manifold(expected_genus=1)
+    # 2. Tiny clip-only bracket fit-test piece (12.1 x 9.7 x 34.0 mm, ~2.9 g, genus-0 solid)
+    test_mesh = build_clip_fit_test()
+    test_stats = test_mesh.verify_manifold(expected_genus=0)
     test_path = os.path.join(models_dir, "zojirushi_clip_fit_test.stl")
-    test_mesh.write_binary_stl(test_path, "Zojirushi Paddle Holder Rev F Clip Fit Test (34mm H)")
+    test_mesh.write_binary_stl(test_path, "Zojirushi Clip-Only Fit Test Rev H (12.1x9.7x34mm)")
     print("Generated:", test_path)
     print("  Verified watertight manifold:", test_stats)
 
